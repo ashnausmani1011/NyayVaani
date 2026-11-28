@@ -44,11 +44,6 @@ def extract_text_from_pdf(pdf_bytes: bytes):
     except pymupdf.FileDataError:
         raise ValueError("Invalid or corrupted PDF file.")
 
-    except pymupdf.PasswordError:
-        raise ValueError(
-            "Password-protected PDFs are not supported."
-        )
-
     finally:
         if document is not None:
             document.close()
