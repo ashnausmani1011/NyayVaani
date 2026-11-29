@@ -103,36 +103,96 @@ function App() {
     ]);
   };
 
-  const speak = (message, selectedLanguage = language) => {
+  const speak = async (message, selectedLanguage = language) => {
+    if (selectedLanguage === "mr") {
+      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+      try {
+        const response = await fetch("/api/tts/marathi", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: message }),
+        });
+        if (!response.ok) {
+          const detail = await response.json().catch(() => ({}));
+          throw new Error(detail.detail || "Marathi audio generation failed.");
+        }
+        const audioUrl = URL.createObjectURL(await response.blob());
+        const audio = new Audio(audioUrl);
+        audio.onended = () => URL.revokeObjectURL(audioUrl);
+        audio.onerror = () => {
+          URL.revokeObjectURL(audioUrl);
+          setError("Marathi audio playback failed.");
+        };
+        await audio.play();
+      } catch (error) {
+        console.error("Marathi TTS error:", error);
+        setError(error.message || "Marathi voice playback failed.");
+      }
+      return;
+    }
+
     if (!("speechSynthesis" in window)) {
       setError("Your browser does not support voice output.");
       return;
     }
 
     const synth = window.speechSynthesis;
+    const targetLang = selectedLanguage === "mr" ? "mr-IN" : "hi-IN";
+
+    let voices = synth.getVoices();
+
+    if (!voices.length) {
+      await new Promise((resolve) => {
+        const onVoicesChanged = () => {
+          synth.removeEventListener("voiceschanged", onVoicesChanged);
+          resolve();
+        };
+
+        synth.addEventListener("voiceschanged", onVoicesChanged);
+        setTimeout(() => {
+          synth.removeEventListener("voiceschanged", onVoicesChanged);
+          resolve();
+        }, 2000);
+      });
+
+      voices = synth.getVoices();
+    }
+
+    const matchingVoices = voices.filter(
+      (voice) => voice.lang.toLowerCase() === targetLang.toLowerCase()
+    );
+
+    const selectedVoice =
+      selectedLanguage === "mr"
+        ? matchingVoices[0]
+        : matchingVoices.find((voice) =>
+            voice.name.toLowerCase().includes("google")
+          ) ||
+          matchingVoices.find(
+            (voice) => voice.name.toLowerCase() === "lekha"
+          ) ||
+          matchingVoices[0];
+
+    if (!selectedVoice) {
+      setError(
+        selectedLanguage === "mr"
+          ? "Marathi voice is not available on this device. Please install a Marathi voice."
+          : "Hindi voice is not available on this device."
+      );
+      return;
+    }
+
     synth.cancel();
 
     const utterance = new SpeechSynthesisUtterance(message);
-    const targetLang = selectedLanguage === "mr" ? "mr-IN" : "hi-IN";
-    const voices = synth.getVoices();
-
-    const selectedVoice =
-      voices.find((voice) => voice.lang.toLowerCase() === targetLang.toLowerCase()) ||
-      voices.find((voice) => voice.lang.toLowerCase().startsWith(selectedLanguage));
-
-    if (selectedVoice) {
-      utterance.voice = selectedVoice;
-    }
-
+    utterance.voice = selectedVoice;
     utterance.lang = targetLang;
     utterance.rate = 0.85;
     utterance.pitch = 1;
     utterance.volume = 1;
 
     utterance.onerror = (event) => {
-      if (event.error === "interrupted" || event.error === "canceled") {
-        return;
-      }
+      if (event.error === "interrupted" || event.error === "canceled") return;
       console.error("Speech playback error:", event.error);
       setError("Voice playback failed: " + event.error);
     };
@@ -140,6 +200,7 @@ function App() {
     synth.resume();
     synth.speak(utterance);
   };
+
   const stopSpeaking = () => {
     if ("speechSynthesis" in window) {
       window.speechSynthesis.cancel();
@@ -241,24 +302,53 @@ function App() {
 
       const firstCase = data.matches[0];
 
+      const spokenCaseNumber =
+        firstCase.case_number === "DEMO-2026-001"
+          ? language === "hi"
+            ? "डेमो, दो हज़ार छब्बीस, शून्य शून्य एक"
+            : "डेमो, दोन हजार सव्वीस, शून्य शून्य एक"
+          : firstCase.case_number;
+
+      const spokenCourt =
+        firstCase.court === "Demo District Court, Mumbai"
+          ? language === "hi"
+            ? "डेमो जिला न्यायालय, मुंबई"
+            : "डेमो जिल्हा न्यायालय, मुंबई"
+          : firstCase.court;
+
+      const spokenCaseType =
+        firstCase.case_type === "Civil"
+          ? language === "hi" ? "दीवानी मामला" : "दिवाणी प्रकरण"
+          : firstCase.case_type;
+
+      const spokenPetitioner =
+        firstCase.petitioner === "Demo Applicant A"
+          ? language === "hi" ? "डेमो आवेदक ए" : "डेमो अर्जदार ए"
+          : firstCase.petitioner;
+
+      const spokenRespondent =
+        firstCase.respondent === "Demo Respondent A"
+          ? language === "hi" ? "डेमो प्रतिवादी ए" : "डेमो प्रतिवादी ए"
+          : firstCase.respondent;
+
       const caseAnnouncement =
         language === "hi"
-          ? `मुझे एक केस मिला है।
-             केस नंबर: ${firstCase.case_number}।
-             कोर्ट: ${firstCase.court}।
-             केस का प्रकार: ${firstCase.case_type}।
-             याचिकाकर्ता: ${firstCase.petitioner}।
-             प्रतिवादी: ${firstCase.respondent}।
+          ? `मुझे एक मामला मिला है।
+             केस नंबर: ${spokenCaseNumber}।
+             न्यायालय: ${spokenCourt}।
+             मामले का प्रकार: ${spokenCaseType}।
+             याचिकाकर्ता: ${spokenPetitioner}।
+             प्रतिवादी: ${spokenRespondent}।
              ध्यान दें: यह केवल डेमो जानकारी है। यह असली कोर्ट रिकॉर्ड नहीं है।
-             क्या यह आपका केस है? कृपया हाँ या नहीं बताएं।`
-          : `मला एक केस सापडली आहे.
-             केस नंबर: ${firstCase.case_number}.
-             कोर्ट: ${firstCase.court}.
-             केसचा प्रकार: ${firstCase.case_type}.
-             याचिकाकर्ता: ${firstCase.petitioner}.
-             प्रतिवादी: ${firstCase.respondent}.
-             लक्षात ठेवा: ही फक्त डेमो माहिती आहे. हा खरा कोर्ट रेकॉर्ड नाही.
-             ही तुमची केस आहे का? कृपया हो किंवा नाही सांगा.`;
+             क्या यह आपका मामला है? कृपया हाँ या नहीं बताएं।`
+          : `मला एक प्रकरण सापडले आहे.
+             केस नंबर: ${spokenCaseNumber}.
+             न्यायालय: ${spokenCourt}.
+             प्रकरणाचा प्रकार: ${spokenCaseType}.
+             याचिकाकर्ता: ${spokenPetitioner}.
+             प्रतिवादी: ${spokenRespondent}.
+             लक्षात ठेवा: ही फक्त डेमो माहिती आहे. हा खरा न्यायालयीन रेकॉर्ड नाही.
+             हे तुमचे प्रकरण आहे का? कृपया हो किंवा नाही सांगा.`;
 
       speak(caseAnnouncement);
     } catch (err) {

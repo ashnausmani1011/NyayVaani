@@ -43,3 +43,6 @@ def health_check():
 
 app.include_router(orders_router)
 app.include_router(cases_router)
+
+from app.routes.tts import router as tts_router
+app.include_router(tts_router)
