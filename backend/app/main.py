@@ -3,6 +3,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.routes.orders import router as orders_router
+from app.routes.cases import router as cases_router
 
 app = FastAPI(
     title="NyayVaani API",
@@ -41,3 +42,4 @@ def health_check():
 
 
 app.include_router(orders_router)
+app.include_router(cases_router)
