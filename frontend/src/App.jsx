@@ -36,6 +36,9 @@ function App() {
   const questionInputRef = useRef(null);
   const fileInputRef = useRef(null);
   const recognitionRef = useRef(null);
+  const marathiAudioContextRef = useRef(null);
+  const marathiAudioSourceRef = useRef(null);
+  const marathiPlaybackIdRef = useRef(0);
   const [isListening, setIsListening] = useState(false);
 
   const languages = [
@@ -105,25 +108,82 @@ function App() {
 
   const speak = async (message, selectedLanguage = language) => {
     if (selectedLanguage === "mr") {
+      const playbackId = ++marathiPlaybackIdRef.current;
+
       if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+      if (marathiAudioSourceRef.current) {
+        try { marathiAudioSourceRef.current.stop(); } catch {}
+        marathiAudioSourceRef.current = null;
+      }
+
       try {
-        const response = await fetch("/api/tts/marathi", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text: message }),
-        });
-        if (!response.ok) {
-          const detail = await response.json().catch(() => ({}));
-          throw new Error(detail.detail || "Marathi audio generation failed.");
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextClass) throw new Error("Marathi audio playback is not supported.");
+
+        if (!marathiAudioContextRef.current) {
+          marathiAudioContextRef.current = new AudioContextClass();
         }
-        const audioUrl = URL.createObjectURL(await response.blob());
-        const audio = new Audio(audioUrl);
-        audio.onended = () => URL.revokeObjectURL(audioUrl);
-        audio.onerror = () => {
-          URL.revokeObjectURL(audioUrl);
-          setError("Marathi audio playback failed.");
+
+        const audioContext = marathiAudioContextRef.current;
+        if (audioContext.state !== "running") await audioContext.resume();
+
+        const sentences = (message.match(/[^?.!?]+[?.!?]?/g) || [message])
+          .flatMap(sentence => {
+            const parts = sentence.match(/[^,;:]+[,;:]?|[^,;:]+$/g) || [sentence];
+            return parts.flatMap(part => {
+              const words = part.trim().split(/\s+/);
+              const chunks = [];
+              let chunk = "";
+              for (const word of words) {
+                if (chunk && (chunk.length + word.length + 1 > 70)) {
+                  chunks.push(chunk);
+                  chunk = word;
+                } else {
+                  chunk += (chunk ? " " : "") + word;
+                }
+              }
+              if (chunk) chunks.push(chunk);
+              return chunks;
+            });
+          }).filter(Boolean);
+
+        const generateBuffer = async (sentence) => {
+          const response = await fetch("/api/tts/marathi", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ text: sentence }),
+          });
+          if (!response.ok) {
+            const detail = await response.json().catch(() => ({}));
+            throw new Error(detail.detail || "Marathi audio generation failed.");
+          }
+          return audioContext.decodeAudioData(await response.arrayBuffer());
         };
-        await audio.play();
+
+        let nextBufferPromise = generateBuffer(sentences[0]);
+
+        for (let i = 0; i < sentences.length; i++) {
+          const audioBuffer = await nextBufferPromise;
+          if (playbackId !== marathiPlaybackIdRef.current) return;
+
+          const source = audioContext.createBufferSource();
+          source.buffer = audioBuffer;
+          source.connect(audioContext.destination);
+          marathiAudioSourceRef.current = source;
+
+          const endedPromise = new Promise(resolve => {
+            source.onended = resolve;
+          });
+
+          source.start();
+
+          if (i + 1 < sentences.length) {
+            nextBufferPromise = generateBuffer(sentences[i + 1]);
+          }
+
+          await endedPromise;
+          if (playbackId !== marathiPlaybackIdRef.current) return;
+        }
       } catch (error) {
         console.error("Marathi TTS error:", error);
         setError(error.message || "Marathi voice playback failed.");
@@ -202,9 +262,12 @@ function App() {
   };
 
   const stopSpeaking = () => {
-    if ("speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
+    marathiPlaybackIdRef.current += 1;
+    if (marathiAudioSourceRef.current) {
+      try { marathiAudioSourceRef.current.stop(); } catch {}
+      marathiAudioSourceRef.current = null;
     }
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
   };
 
   const handleLanguageChange = async (newLanguage) => {
@@ -312,7 +375,7 @@ function App() {
       const spokenCourt =
         firstCase.court === "Demo District Court, Mumbai"
           ? language === "hi"
-            ? "डेमो जिला न्यायालय, मुंबई"
+            ? "डेमो जिला अदालत, मुंबई"
             : "डेमो जिल्हा न्यायालय, मुंबई"
           : firstCase.court;
 
@@ -335,7 +398,7 @@ function App() {
         language === "hi"
           ? `मुझे एक मामला मिला है।
              केस नंबर: ${spokenCaseNumber}।
-             न्यायालय: ${spokenCourt}।
+             अदालत: ${spokenCourt}।
              मामले का प्रकार: ${spokenCaseType}।
              याचिकाकर्ता: ${spokenPetitioner}।
              प्रतिवादी: ${spokenRespondent}।
@@ -694,6 +757,15 @@ function App() {
           <button
             className="welcome-start-button"
             onClick={() => {
+              if (language === "mr") {
+                const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+                if (AudioContextClass) {
+                  if (!marathiAudioContextRef.current) {
+                    marathiAudioContextRef.current = new AudioContextClass();
+                  }
+                  void marathiAudioContextRef.current.resume();
+                }
+              }
               speak(currentText.welcome);
               setHasStarted(true);
             }}
