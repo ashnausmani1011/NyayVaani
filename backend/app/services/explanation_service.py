@@ -205,15 +205,15 @@ def explain_order(pages: list, language: str):
         page_text = page["text"]
 
         # Preserve headings and join wrapped sentence lines.
-        # normalized_text = normalize_pdf_text(page_text)
-        #  Split at sentence endings and preserved line boundaries.
-    normalized_text = normalize_pdf_text(page_text)
-    sentences = re.split(
-         r"(?<=[.!?])\s+|\n+",
-         normalized_text
-         )
+        normalized_text = normalize_pdf_text(page_text)
 
-    for sentence in sentences:
+        # Split at sentence endings and preserved line boundaries.
+        sentences = re.split(
+            r"(?<=[.!?])\s+|\n+",
+            normalized_text
+        )
+
+        for sentence in sentences:
 
             sentence = sentence.strip()
 

@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 from app.services.pdf_service import extract_text_from_pdf
 from app.services.explanation_service import explain_order
 
+from app.services.date_service import extract_hearing_dates
 
 router = APIRouter(prefix="/api/orders", tags=["Orders"])
 
@@ -49,16 +50,18 @@ async def upload_order(file: UploadFile = File(...)):
             )
 
         pages = extract_text_from_pdf(pdf_bytes)
+        hearing_dates = extract_hearing_dates(pages)
 
         return {
-            "success": True,
-            "message": "PDF uploaded and text extracted successfully.",
-            "document": {
-                "filename": file.filename,
-                "total_pages": len(pages)
-            },
-            "pages": pages
-        }
+             "success": True,
+               "message": "PDF uploaded and text extracted successfully.",
+               "document": {
+                       "filename": file.filename,
+                           "total_pages": len(pages)
+                             },
+                               "pages": pages,
+                                 "hearing_dates": hearing_dates
+                                 }
 
     except ValueError as error:
         raise HTTPException(

@@ -228,3 +228,10 @@ backend/__pycache__/
 backend/**/*.pyc
 backend/*.db
 backend/*.sqlite3
+# Marathi TTS model temporary files
+backend/models/indic-tiny-tts-marathi/samples/
+backend/models/indic-tiny-tts-marathi/test_marathi.wav
+backend/models/indic-tiny-tts-marathi/.cache/
+frontend/src/App.jsx.backup
+frontend/src/App.jsx.tts-backup
+marathi_test.wav
