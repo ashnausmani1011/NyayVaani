@@ -108,27 +108,88 @@ function App() {
 
   const speak = async (message, selectedLanguage = language) => {
     if (selectedLanguage === "mr") {
-      if (!("speechSynthesis" in window)) {
-        setError("Your browser does not support voice output.");
-        return;
-      }
+      const playbackId = ++marathiPlaybackIdRef.current;
 
-      window.speechSynthesis.cancel();
+      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
       if (marathiAudioSourceRef.current) {
         try { marathiAudioSourceRef.current.stop(); } catch {}
         marathiAudioSourceRef.current = null;
       }
 
-      const utterance = new SpeechSynthesisUtterance(message);
-      utterance.lang = "mr-IN";
-      utterance.rate = 1;
-      utterance.onstart = () => setError("");
-      utterance.onerror = (event) => {
-        console.error("Marathi browser voice error:", event);
-      };
-      window.speechSynthesis.speak(utterance);
+      try {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextClass) throw new Error("Marathi audio playback is not supported.");
+
+        if (!marathiAudioContextRef.current) {
+          marathiAudioContextRef.current = new AudioContextClass();
+        }
+
+        const audioContext = marathiAudioContextRef.current;
+        if (audioContext.state !== "running") await audioContext.resume();
+
+        const words = message.trim().split(/\s+/);
+        const chunks = [];
+        let chunk = "";
+
+        for (const word of words) {
+          if (chunk && (chunk.length + word.length + 1 > 70)) {
+            chunks.push(chunk);
+            chunk = word;
+          } else {
+            chunk += (chunk ? " " : "") + word;
+          }
+        }
+        if (chunk) chunks.push(chunk);
+
+        const audioBuffers = [];
+
+        for (const part of chunks) {
+          const response = await fetch("/api/tts/marathi", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ text: part }),
+          });
+
+          if (!response.ok) {
+            const detail = await response.json().catch(() => ({}));
+            throw new Error(detail.detail || "Marathi audio generation failed.");
+          }
+
+          audioBuffers.push(
+            await audioContext.decodeAudioData(await response.arrayBuffer())
+          );
+        }
+
+        for (const audioBuffer of audioBuffers) {
+          if (playbackId !== marathiPlaybackIdRef.current) return;
+
+          const source = audioContext.createBufferSource();
+          source.buffer = audioBuffer;
+          source.connect(audioContext.destination);
+          marathiAudioSourceRef.current = source;
+
+          const endedPromise = new Promise(resolve => {
+            source.onended = resolve;
+          });
+
+          source.start();
+          await endedPromise;
+        }      } catch (error) {
+        console.error("Marathi TTS error:", error);
+        if ("speechSynthesis" in window) {
+          window.speechSynthesis.cancel();
+          const utterance = new SpeechSynthesisUtterance(message);
+          utterance.lang = "mr-IN";
+          utterance.rate = 0.9;
+          window.speechSynthesis.speak(utterance);
+          setError("");
+        } else {
+          setError(error.message || "Marathi voice playback failed.");
+        }
+      }
       return;
     }
+
     if (!("speechSynthesis" in window)) {
       setError("Your browser does not support voice output.");
       return;
