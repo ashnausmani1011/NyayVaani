@@ -19,7 +19,7 @@ def generate_marathi_audio(text: str) -> str:
         raise ValueError("Text must contain between 1 and 2000 characters.")
 
     tts = get_tts()
-    audio = tts.synthesize(text, voice="female")
+    audio = tts.synthesize(text, voice="female", speed=1.2)
 
     with NamedTemporaryFile(delete=False, suffix=".wav") as output:
         output_path = output.name
@@ -30,3 +30,4 @@ def generate_marathi_audio(text: str) -> str:
     except Exception:
         Path(output_path).unlink(missing_ok=True)
         raise
+
