@@ -907,7 +907,7 @@ function App() {
               {matches.map((item) => (
                 <div className="case-match-card" key={item.case_id}>
                   <p><strong>{currentText.caseNumber}:</strong> {item.case_number}</p>
-                  <p><strong>{currentText.court}:</strong> {language === "hi" ? item.court.replace("Demo District Court", "डेमो जिला न्यायालय") : item.court.replace("Demo District Court", "डेमो जिल्हा न्यायालय")}</p>
+                  <p><strong>{currentText.court}:</strong> {language === "hi" ? item.court.replace("Demo District Court", "डेमो जिला अदालत") : item.court.replace("Demo District Court", "डेमो जिल्हा न्यायालय")}</p>
                   <p><strong>{currentText.caseType}:</strong> {language === "hi" ? item.case_type === "Civil" ? "दीवानी" : "आपराधिक" : item.case_type === "Civil" ? "दिवाणी" : "फौजदारी"}</p>
                   <p><strong>{currentText.petitioner}:</strong> {language === "hi" ? item.petitioner.replace("Demo Applicant", "डेमो आवेदक") : item.petitioner.replace("Demo Applicant", "डेमो अर्जदार")}</p>
                   <p><strong>{currentText.respondent}:</strong> {language === "hi" ? item.respondent.replace("Demo Respondent", "डेमो प्रतिवादी") : item.respondent.replace("Demo Respondent", "डेमो प्रतिवादी")}</p>
