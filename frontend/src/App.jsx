@@ -176,7 +176,16 @@ function App() {
           await endedPromise;
         }      } catch (error) {
         console.error("Marathi TTS error:", error);
-        setError(error.message || "Marathi voice playback failed.");
+        if ("speechSynthesis" in window) {
+          window.speechSynthesis.cancel();
+          const utterance = new SpeechSynthesisUtterance(message);
+          utterance.lang = "mr-IN";
+          utterance.rate = 0.9;
+          window.speechSynthesis.speak(utterance);
+          setError("");
+        } else {
+          setError(error.message || "Marathi voice playback failed.");
+        }
       }
       return;
     }
