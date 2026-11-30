@@ -127,27 +127,54 @@ function App() {
         const audioContext = marathiAudioContextRef.current;
         if (audioContext.state !== "running") await audioContext.resume();
 
-        const response = await fetch("/api/tts/marathi", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text: message }),
-        });
+        const words = message.trim().split(/\s+/);
+        const chunks = [];
+        let chunk = "";
 
-        if (!response.ok) {
-          const detail = await response.json().catch(() => ({}));
-          throw new Error(detail.detail || "Marathi audio generation failed.");
+        for (const word of words) {
+          if (chunk && (chunk.length + word.length + 1 > 70)) {
+            chunks.push(chunk);
+            chunk = word;
+          } else {
+            chunk += (chunk ? " " : "") + word;
+          }
+        }
+        if (chunk) chunks.push(chunk);
+
+        const audioBuffers = [];
+
+        for (const part of chunks) {
+          const response = await fetch("/api/tts/marathi", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ text: part }),
+          });
+
+          if (!response.ok) {
+            const detail = await response.json().catch(() => ({}));
+            throw new Error(detail.detail || "Marathi audio generation failed.");
+          }
+
+          audioBuffers.push(
+            await audioContext.decodeAudioData(await response.arrayBuffer())
+          );
         }
 
-        const audioBuffer = await audioContext.decodeAudioData(await response.arrayBuffer());
-        if (playbackId !== marathiPlaybackIdRef.current) return;
+        for (const audioBuffer of audioBuffers) {
+          if (playbackId !== marathiPlaybackIdRef.current) return;
 
-        const source = audioContext.createBufferSource();
-        source.buffer = audioBuffer;
-        source.connect(audioContext.destination);
-        marathiAudioSourceRef.current = source;
-        source.start();
-        await new Promise(resolve => { source.onended = resolve; });
-        if (playbackId !== marathiPlaybackIdRef.current) return;      } catch (error) {
+          const source = audioContext.createBufferSource();
+          source.buffer = audioBuffer;
+          source.connect(audioContext.destination);
+          marathiAudioSourceRef.current = source;
+
+          const endedPromise = new Promise(resolve => {
+            source.onended = resolve;
+          });
+
+          source.start();
+          await endedPromise;
+        }      } catch (error) {
         console.error("Marathi TTS error:", error);
         setError(error.message || "Marathi voice playback failed.");
       }
