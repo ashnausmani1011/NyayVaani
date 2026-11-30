@@ -141,9 +141,9 @@ function App() {
         }
         if (chunk) chunks.push(chunk);
 
-        for (const part of chunks) {
-          if (playbackId !== marathiPlaybackIdRef.current) return;
+        const audioBuffers = [];
 
+        for (const part of chunks) {
           const response = await fetch("/api/tts/marathi", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -155,10 +155,12 @@ function App() {
             throw new Error(detail.detail || "Marathi audio generation failed.");
           }
 
-          const audioBuffer = await audioContext.decodeAudioData(
-            await response.arrayBuffer()
+          audioBuffers.push(
+            await audioContext.decodeAudioData(await response.arrayBuffer())
           );
+        }
 
+        for (const audioBuffer of audioBuffers) {
           if (playbackId !== marathiPlaybackIdRef.current) return;
 
           const source = audioContext.createBufferSource();
